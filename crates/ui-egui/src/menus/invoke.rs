@@ -300,6 +300,16 @@ pub fn invoke(app: &mut EffectcraftApp, ctx: &egui::Context, id: &str, params: V
     // Layer ▸ New ▸ Text (menu, shortcut, context menus) puts an insertion point in the centre of
     // the comp, as After Effects does, so typing goes into Source Text rather than running
     // shortcuts (#866). `engine.execute` keeps the headless default.
+    //
+    // A host that embeds only some panels has no viewer to type or draw in: there the new text and
+    // shape start with something to see, and the host takes over the typing (`text_edit`).
+    if app.embedded && id == "layer.newText" && no_params(&params) {
+        let height = app.session.active_comp().map_or(1080, |comp| comp.height);
+        return run_engine(app, ctx, id, json!({"text": crate::i18n::tr("Text"), "size": f64::from(height) / 9.0, "edit": true}));
+    }
+    if app.embedded && id == "layer.newShape" && params.get("kind").and_then(Value::as_str) == Some("none") {
+        return run_engine(app, ctx, id, json!({"kind": "rect"}));
+    }
     if id == "layer.newText" && no_params(&params) {
         return run_engine(app, ctx, id, json!({"text": "", "edit": true}));
     }
