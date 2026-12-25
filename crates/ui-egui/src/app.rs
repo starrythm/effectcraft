@@ -9,6 +9,7 @@ use super::*;
 const CONTROL_BUDGET: std::time::Duration = std::time::Duration::from_millis(100);
 
 mod clipboard;
+mod embed;
 mod files;
 mod frame;
 mod gpu;
