@@ -318,7 +318,7 @@ pub fn handle_tab_shortcut(app: &mut EffectcraftApp, ctx: &egui::Context) {
 }
 
 /// Escape with a dialog open: close the popup/picker first, else cancel the dialog.
-fn escape_dialog(app: &mut EffectcraftApp, ctx: &egui::Context) {
+pub(crate) fn escape_dialog(app: &mut EffectcraftApp, ctx: &egui::Context) {
     // A popup or colour picker takes Escape first (the picker goes back to its original colour).
     if crate::panels::shortcut_editor::recording(app)
         || crate::panels::shortcut_editor::confirming(app)
@@ -496,7 +496,7 @@ fn is_keypad_digit_key(key: egui::Key) -> bool {
 /// a context's shortcut doesn't run outside it. Explicit physical bindings distinguish keys that a
 /// layout reports with the same logical name (for example AZERTY's minus and right parenthesis);
 /// they win over logical ones of the same scope rank. `Err`: the scopes whose bindings tie.
-fn effective_binding(
+pub(crate) fn effective_binding(
     app: &EffectcraftApp,
     binds: &[Binding],
     key: egui::Key,

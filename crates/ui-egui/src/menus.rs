@@ -32,6 +32,7 @@ pub(crate) use frontend::{dialog_answered, import_aep_projects, import_picked, r
 pub use invoke::{invoke, panel_command_id, reveal, waits_on_dialog};
 #[cfg(test)]
 use shortcuts::modifiers_at_start;
+pub(crate) use shortcuts::{effective_binding, escape_dialog};
 pub use shortcuts::{
     Binding, bindings, chord_matches, claim_mini_flowchart_tab, forwardable_during_text_edit, handle_shortcuts, handle_tab_shortcut, hold_mini_flowchart_keys,
     parse_shortcut, return_held_keys, shortcut_text,

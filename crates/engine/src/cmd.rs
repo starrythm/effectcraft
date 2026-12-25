@@ -50,7 +50,7 @@ pub mod paint;
 pub mod panels_cmds;
 pub(crate) mod path_nulls;
 pub(crate) mod paths;
-mod project_items;
+pub mod project_items;
 pub(crate) mod prop;
 mod prop_groups;
 mod proxy;

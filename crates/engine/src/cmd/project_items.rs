@@ -226,6 +226,60 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!(n))
 }
 
+/// Give the layers of `comp`, a copy, numbers of their own, and point what refers to them inside it
+/// at the copies.
+pub fn renumber(proj: &mut effectcraft_project::Project, comp: &mut effectcraft_project::Comp) {
+    let mut map = std::collections::HashMap::new();
+    let mut uids = std::collections::HashMap::new();
+    for l in &mut comp.layers {
+        let new = effectcraft_project::LayerId(proj.alloc());
+        map.insert(l.id, new);
+        l.id = new;
+        let track = comp.essential.is_some() || l.props.sub(effectcraft_project::essential::GROUP).is_some();
+        let before = track.then(|| tree_uids(&l.props));
+        let mut next = proj.next_id;
+        l.props.reassign_uids(&mut next);
+        proj.next_id = next + 1;
+        if let Some(before) = before {
+            uids.extend(before.into_iter().zip(tree_uids(&l.props)));
+        }
+        // An instance's overridden master properties are its own (renumbered) children.
+        if let Some(g) = l.props.sub_mut(effectcraft_project::essential::GROUP)
+            && let effectcraft_project::GroupKind::Essential { overridden } = &mut g.kind
+        {
+            for u in overridden {
+                *u = uids.get(u).copied().unwrap_or(*u);
+            }
+        }
+    }
+    // Essential Graphics controls name the copied layers and properties (#5066).
+    // Control ids stay: instances match their groups by `eg<id>` per comp.
+    if let Some(eg) = &mut comp.essential {
+        remap_controls(&mut eg.controls, &map, &uids);
+    }
+    for l in &mut comp.layers {
+        // Layer controls and animated layer pickers refer to the copied layers too.
+        l.props.walk_mut(&mut |property| {
+            let remap = |value: &mut effectcraft_keyframe::Value| {
+                if let effectcraft_keyframe::Value::Layer(Some(id)) = value {
+                    if *id == effectcraft_project::NO_LAYER {
+                        return;
+                    }
+                    *value = effectcraft_keyframe::Value::Layer(map.get(&effectcraft_project::LayerId(*id)).map(|id| id.0));
+                }
+            };
+            remap(&mut property.value);
+            for key in &mut property.keys {
+                remap(&mut key.value);
+            }
+        });
+        l.parent = l.parent.and_then(|p| map.get(&p).copied());
+        if let Some(m) = &mut l.track_matte {
+            m.layer = map.get(&m.layer).copied().unwrap_or(m.layer);
+        }
+    }
+}
+
 /// Duplicate project items (Edit ▸ Duplicate in the Project panel): comps get fresh layer ids and
 /// a numbered name; the copies are selected.
 fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
@@ -241,56 +295,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
             let name = proj.numbered_item_name(&it.name, |_| false);
             let mut kind = it.kind.clone();
             if let effectcraft_project::ItemKind::Comp(comp) = &mut kind {
-                let comp = std::sync::Arc::make_mut(comp);
-                let mut map = std::collections::HashMap::new();
-                let mut uids = std::collections::HashMap::new();
-                for l in &mut comp.layers {
-                    let new = effectcraft_project::LayerId(proj.alloc());
-                    map.insert(l.id, new);
-                    l.id = new;
-                    let track = comp.essential.is_some() || l.props.sub(effectcraft_project::essential::GROUP).is_some();
-                    let before = track.then(|| tree_uids(&l.props));
-                    let mut next = proj.next_id;
-                    l.props.reassign_uids(&mut next);
-                    proj.next_id = next + 1;
-                    if let Some(before) = before {
-                        uids.extend(before.into_iter().zip(tree_uids(&l.props)));
-                    }
-                    // An instance's overridden master properties are its own (renumbered) children.
-                    if let Some(g) = l.props.sub_mut(effectcraft_project::essential::GROUP)
-                        && let effectcraft_project::GroupKind::Essential { overridden } = &mut g.kind
-                    {
-                        for u in overridden {
-                            *u = uids.get(u).copied().unwrap_or(*u);
-                        }
-                    }
-                }
-                // Essential Graphics controls name the copied layers and properties (#5066).
-                // Control ids stay: instances match their groups by `eg<id>` per comp.
-                if let Some(eg) = &mut comp.essential {
-                    remap_controls(&mut eg.controls, &map, &uids);
-                }
-                for l in &mut comp.layers {
-                    // Layer controls and animated layer pickers refer to the copied layers too.
-                    l.props.walk_mut(&mut |property| {
-                        let remap = |value: &mut effectcraft_keyframe::Value| {
-                            if let effectcraft_keyframe::Value::Layer(Some(id)) = value {
-                                if *id == effectcraft_project::NO_LAYER {
-                                    return;
-                                }
-                                *value = effectcraft_keyframe::Value::Layer(map.get(&effectcraft_project::LayerId(*id)).map(|id| id.0));
-                            }
-                        };
-                        remap(&mut property.value);
-                        for key in &mut property.keys {
-                            remap(&mut key.value);
-                        }
-                    });
-                    l.parent = l.parent.and_then(|p| map.get(&p).copied());
-                    if let Some(m) = &mut l.track_matte {
-                        m.layer = map.get(&m.layer).copied().unwrap_or(m.layer);
-                    }
-                }
+                renumber(proj, std::sync::Arc::make_mut(comp));
             }
             let nid = proj.add_item(&name, it.label, it.parent, kind);
             created.push(nid);

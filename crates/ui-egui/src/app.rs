@@ -60,6 +60,8 @@ impl EffectcraftApp {
             styled: false,
             fonts_ready: false,
             embedded: false,
+            embedded_commands: Vec::new(),
+            embedded_escape: false,
             styled_language: "",
             focused: true,
             input_active: false,
