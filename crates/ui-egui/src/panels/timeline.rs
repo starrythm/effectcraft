@@ -2514,6 +2514,9 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
     pick_whip_edge_scroll(app, &g.tl);
     marquee::scroll(app, g);
     draw_rows(app, ui, g, &ectx);
+    if app.embedded {
+        dim_outside_work_area(&g.tl, &comp);
+    }
     let width_key = value_overflow_id(cid);
     let props: std::collections::HashSet<u64> = g.tl.rows.iter().filter_map(|r| if let RowKind::Prop { uid } = r.kind { Some(uid) } else { None }).collect();
     let changed = g.tl.ctx.data_mut(|data| {
@@ -3162,6 +3165,16 @@ fn ruler_background(app: &mut EffectcraftApp, g: &Tl) {
 }
 
 /// The work area bar beside the column headers, with its begin / end handles.
+/// Darkens the layer bars where the host's clip does not use them.
+fn dim_outside_work_area(g: &Tl, comp: &Comp) {
+    let (from, to) = (g.tm.x(comp.work_area.0.seconds()), g.tm.x(comp.work_area.1.seconds()));
+    let lane = Rect::from_min_max(pos2(g.wa_row.min.x, g.rows_rect.min.y), pos2(g.wa_row.max.x, g.rows_rect.max.y));
+    let painter = g.p.with_clip_rect(lane);
+    let shade = egui::Color32::from_black_alpha(130);
+    painter.rect_filled(Rect::from_min_max(lane.min, pos2(from.max(lane.min.x), lane.max.y)), 0.0, shade);
+    painter.rect_filled(Rect::from_min_max(pos2(to.max(lane.min.x), lane.min.y), lane.max), 0.0, shade);
+}
+
 fn work_area_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, g: &mut Tl) {
     let t = g.t;
     let fr = g.fr;

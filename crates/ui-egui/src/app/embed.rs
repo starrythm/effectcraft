@@ -17,6 +17,7 @@ impl EffectcraftApp {
         self.styled = true;
         self.styled_language = language;
         self.fonts_ready = true;
+        self.embedded = true;
         self.tokens = Tokens::from_prefs(&self.session.prefs, self.ui.theme);
         self.auto.begin_frame();
         self.ui.timeline.scope_links(self.session.script_ui.project_epoch);

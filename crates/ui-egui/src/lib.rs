@@ -391,6 +391,8 @@ pub struct EffectcraftApp {
     last_time: f64,
     styled: bool,
     fonts_ready: bool,
+    /// Drawn inside another app, which shows a clip's range as the work area ([`Self::embed_panel`]).
+    embedded: bool,
     /// The interface language the fonts were installed for; `""` until the first frame.
     styled_language: &'static str,
     /// The root viewport's focus, from the viewport information a logic tick refreshes.

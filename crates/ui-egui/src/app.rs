@@ -59,6 +59,7 @@ impl EffectcraftApp {
             last_time: 0.0,
             styled: false,
             fonts_ready: false,
+            embedded: false,
             styled_language: "",
             focused: true,
             input_active: false,
