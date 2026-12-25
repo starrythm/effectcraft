@@ -196,7 +196,7 @@ pub fn show(app: &mut EffectcraftApp, ui: &mut egui::Ui, rect: Rect) {
 
 fn section_header(app: &mut EffectcraftApp, p: &egui::Painter, x0: f32, w: f32, y: f32, title: &str, auto: &str) {
     let t = app.tokens;
-    p.text(pos2(x0, y + ROW_H / 2.0), Align2::LEFT_CENTER, title, Tokens::semibold(12.0), t.text);
+    p.text(pos2(x0, y + ROW_H / 2.0), Align2::LEFT_CENTER, tr(title), Tokens::semibold(12.0), t.text);
     let r = Rect::from_min_size(pos2(x0, y), vec2(w, ROW_H));
     app.auto.add(auto, r, title);
 }
@@ -485,7 +485,7 @@ fn text_section(
         if crate::widgets::color_popup(ui, pop, sw.left_bottom(), &mut rgb) {
             set(actions, json!({key: [rgb[0], rgb[1], rgb[2]], "merge": format!("props-text-{key}")}));
         }
-        p.text(pos2(sw.max.x + 8.0, sw.center().y), Align2::LEFT_CENTER, label, Tokens::ui(12.0), t.text);
+        p.text(pos2(sw.max.x + 8.0, sw.center().y), Align2::LEFT_CENTER, tr(label), Tokens::ui(12.0), t.text);
     }
     y += 52.0;
     y = more_button(app, ui, p, x0, y, "props-text-more", "properties.text.more", PanelKind::Character);
@@ -564,6 +564,10 @@ fn paint_align_glyph(p: &egui::Painter, r: Rect, j: Justify, c: Color32) {
 /// "··· More" button that opens the full panel; returns the y below it.
 #[allow(clippy::too_many_arguments)]
 fn more_button(app: &mut EffectcraftApp, ui: &mut egui::Ui, p: &egui::Painter, x0: f32, y: f32, id: &str, auto: &str, panel: PanelKind) -> f32 {
+    // A host shows the panels it chose, not this one.
+    if app.embedded {
+        return y;
+    }
     let t = app.tokens;
     let r = Rect::from_min_size(pos2(x0, y), vec2(64.0, 22.0));
     let resp = ui.interact(r, egui::Id::unique(id), Sense::click());

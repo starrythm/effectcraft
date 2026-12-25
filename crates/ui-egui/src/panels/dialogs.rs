@@ -695,7 +695,7 @@ fn solid(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
     let place = super::live_preview::place(app);
     let mut preview = app.dialog_state.live.on;
     let auto = &mut app.auto;
-    modal_placed(ctx, "Solid Settings", vec2(480.0, if editing.is_some() { 430.0 } else { 390.0 }), t, place, |ui| {
+    modal_placed(ctx, tr("Solid Settings"), vec2(480.0, if editing.is_some() { 430.0 } else { 390.0 }), t, place, |ui| {
         ui.horizontal(|ui| {
             ui.label(tr("Name:"));
             let r = ui.add(egui::TextEdit::singleline(&mut name).desired_width(320.0));
@@ -733,11 +733,11 @@ fn solid(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
             let cur = super::comp_settings::PIXEL_ASPECTS
                 .iter()
                 .find(|(_, v)| (v - par).abs() < 1e-3)
-                .map(|p| p.0.to_string())
+                .map(|p| tr(p.0).to_string())
                 .unwrap_or_else(|| format!("{par:.2}"));
             let r = egui::ComboBox::from_id_salt("solid-par").width(240.0).selected_text(cur).show_ui(ui, |ui| {
                 for (label, v) in super::comp_settings::PIXEL_ASPECTS {
-                    if ui.selectable_label((v - par).abs() < 1e-3, *label).clicked() {
+                    if ui.selectable_label((v - par).abs() < 1e-3, tr(label)).clicked() {
                         par = *v;
                     }
                 }
@@ -747,11 +747,13 @@ fn solid(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
         });
         let pct = |a: u32, b: u32| 100.0 * a as f64 / b.max(1) as f64;
         ui.label(
-            egui::RichText::new(format!(
-                "Width: {:.1}% of comp\nHeight: {:.1}% of comp\nFrame Aspect Ratio: {}",
-                pct(size[0], comp_size.0),
-                pct(size[1], comp_size.1),
-                super::comp_settings::aspect_label(size[0] as f64 * par, size[1] as f64)
+            egui::RichText::new(crate::i18n::tr_args(
+                "Width: {}% of comp\nHeight: {}% of comp\nFrame Aspect Ratio: {}",
+                &[
+                    &format!("{:.1}", pct(size[0], comp_size.0)),
+                    &format!("{:.1}", pct(size[1], comp_size.1)),
+                    &super::comp_settings::aspect_label(size[0] as f64 * par, size[1] as f64),
+                ],
             ))
             .color(Color32::GRAY),
         );

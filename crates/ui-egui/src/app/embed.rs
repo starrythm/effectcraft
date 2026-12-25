@@ -84,8 +84,14 @@ impl EffectcraftApp {
         self.embedded_commands.extend(commands);
     }
 
-    /// Draw `panel` in `rect` without EffectCraft's own menu bar, header, dock or shortcuts.
+    /// [`Self::embed_panels`] with one panel.
     pub fn embed_panel(&mut self, ui: &mut egui::Ui, panel: PanelKind, rect: egui::Rect) {
+        self.embed_panels(ui, &[(panel, rect)]);
+    }
+
+    /// Draw each panel in its rectangle without EffectCraft's own menu bar, header, dock or
+    /// shortcuts. All of a pass's panels go in one call.
+    pub fn embed_panels(&mut self, ui: &mut egui::Ui, shown: &[(PanelKind, egui::Rect)]) {
         let ctx = ui.ctx().clone();
         panels::viewer_text::begin_ui(&ctx);
         panels::viewer_text::install_hooks(&ctx);
@@ -110,10 +116,12 @@ impl EffectcraftApp {
                 self.ui.status = error;
             }
         }
-        let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("effectcraft-panel", panel.id())).max_rect(rect));
-        child.set_clip_rect(rect);
-        child.painter().rect_filled(rect, 0.0, self.tokens.app_bg);
-        panels::show(self, &mut child, panel, rect);
+        for &(panel, rect) in shown {
+            let mut child = ui.new_child(egui::UiBuilder::new().id_salt(("effectcraft-panel", panel.id())).max_rect(rect));
+            child.set_clip_rect(rect);
+            child.painter().rect_filled(rect, 0.0, self.tokens.app_bg);
+            panels::show(self, &mut child, panel, rect);
+        }
         panels::dialogs::show(self, &ctx);
         self.framework_dialogs.run(ui);
         self.input_active = ctx.input(|i| !i.events.is_empty() || i.pointer.any_down() || i.pointer.is_moving());

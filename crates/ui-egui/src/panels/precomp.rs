@@ -125,16 +125,16 @@ pub fn dialog(app: &mut EffectcraftApp, ctx: &egui::Context, t: &Tokens) {
             let r = ui.radio_value(&mut d.leave, true, tr_args("Leave all attributes in \"{}\"", &[&d.layer_name]));
             app.auto.add("dialog.precompose.leave", r.rect, "Leave all attributes");
             ui.label(
-                egui::RichText::new(format!(
+                egui::RichText::new(tr_args(
                     "Use this option to create a new intermediate composition with only \"{}\" in it. The new composition will become the source to the current layer.",
-                    d.layer_name
+                    &[&d.layer_name],
                 ))
                 .color(t.text_dim)
                 .size(11.0),
             );
         });
         ui.add_space(6.0);
-        let r = ui.radio_value(&mut d.leave, false, "Move all attributes into the new composition");
+        let r = ui.radio_value(&mut d.leave, false, tr("Move all attributes into the new composition"));
         app.auto.add("dialog.precompose.move", r.rect, "Move all attributes");
         ui.label(
             egui::RichText::new(tr("Use this option to place the currently selected layers together into a new intermediate composition."))
