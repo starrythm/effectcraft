@@ -213,6 +213,19 @@ impl Session {
         true
     }
 
+    /// Show another state of the same project, for a host that keeps the undo history itself.
+    /// Selections are sanitized and per-comp Resolution is kept, as undo does; the session's own
+    /// history starts over.
+    pub fn restore_state(&mut self, p: Arc<Project>) {
+        let edited = commands::text_edit::active_editor_snapshot(self);
+        let cur = std::mem::replace(&mut self.project, p);
+        self.history.restart();
+        self.keep_view_settings(&cur);
+        self.sanitize_after_replacement(edited.as_ref());
+        self.bump();
+        self.plugin_instances_stale();
+    }
+
     /// Redoes one step: the current project goes back onto the undo stack, per-comp Resolution is
     /// kept, the merge key is cleared, selections are sanitized for the replaced state (a changed
     /// text document starts a new IME epoch) and the session is bumped. Returns `false`, changing
