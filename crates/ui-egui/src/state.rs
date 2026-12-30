@@ -461,8 +461,21 @@ pub enum ScrollTo {
     Property(u64),
 }
 
+/// The time scale of a host's own timeline, for a panel that stands under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HostAxis {
+    /// The width of the outline, up to where the host's time area begins.
+    pub outline: f32,
+    /// The composition's time at the left end of the ruler, in seconds. It may lie before its start.
+    pub start: f64,
+    pub pps: f64,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TimelineState {
+    /// Follow the host's scale. What the user pans, zooms or resizes here changes it for the host to read.
+    #[serde(skip)]
+    pub host: Option<HostAxis>,
     /// Visible span start (seconds) and pixels per second; None = fit comp.
     pub start: f64,
     pub pps: Option<f64>,
@@ -583,9 +596,17 @@ fn yes() -> bool {
     true
 }
 
+impl TimelineState {
+    /// Scroll to `start`, up to `last`. Under a host's timeline the scale goes on past both ends.
+    pub(crate) fn scroll_time(&mut self, start: f64, last: f64) {
+        self.start = if self.host.is_some() { start } else { start.clamp(0.0, last) };
+    }
+}
+
 impl Default for TimelineState {
     fn default() -> Self {
         TimelineState {
+            host: None,
             start: 0.0,
             pps: None,
             before_fit: None,

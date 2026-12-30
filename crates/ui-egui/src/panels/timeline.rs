@@ -955,6 +955,11 @@ pub(crate) fn fit_pps(width: f32, comp: &Comp) -> f64 {
 /// from the ruler's start. Zooming out stops at `fit`, where the whole comp shows (and the
 /// ruler keeps fitting it).
 pub(crate) fn set_zoom(tl: &mut crate::state::TimelineState, comp: &Comp, pps: f64, fit: f64, at_t: f64, at_px: f64) {
+    if tl.host.is_some() {
+        let npps = pps.clamp(1e-3, MAX_PPS);
+        (tl.start, tl.pps) = (at_t - at_px / npps, Some(npps));
+        return;
+    }
     let npps = pps.min(MAX_PPS.max(fit)).max(fit);
     if npps <= fit {
         tl.pps = None;
@@ -2183,7 +2188,10 @@ fn outline_splitter(app: &mut EffectcraftApp, ui: &egui::Ui, rect: Rect, natural
     let min = (available * 0.4).min(280.0);
     let max = available - (available * 0.35).min(160.0);
     let default = natural_w.clamp(420.0, (rect.width() * 0.72).max(420.0)).clamp(min, max);
-    let width = app.ui.timeline.outline_width.filter(|w| w.is_finite()).unwrap_or(default).clamp(min, max);
+    let own = app.ui.timeline.host.map(|h| h.outline).or(app.ui.timeline.outline_width);
+    let width = own.filter(|w| w.is_finite()).unwrap_or(default).clamp(min, max);
+    // Under a host's timeline the time areas begin together, also where this panel would give it more room.
+    let width = app.ui.timeline.host.map_or(width, |h| h.outline.clamp(24.0, max.max(24.0)));
     if max == min || width < 24.0 {
         return width;
     }
@@ -2213,7 +2221,15 @@ fn outline_splitter(app: &mut EffectcraftApp, ui: &egui::Ui, rect: Rect, natural
     }
     let (steps, set) = ui.input(|input| widgets::accesskit_range_requests(input, response.id));
     next = (set.filter(|v| v.is_finite()).map_or(next, |v| v as f32) + steps as f32 * STEP).clamp(min, max);
-    if response.double_clicked() {
+    if let Some(host) = &mut app.ui.timeline.host {
+        if response.double_clicked() {
+            next = default;
+        }
+        // Untouched it stays the host's, whose headers may be narrower than this panel's least.
+        let touched = response.dragged() || response.has_focus() || response.double_clicked();
+        next = if touched { next } else { width };
+        host.outline = next;
+    } else if response.double_clicked() {
         app.ui.timeline.outline_width = None;
         next = default;
     } else if next != width {
@@ -2298,8 +2314,14 @@ fn layout(app: &mut EffectcraftApp, ui: &egui::Ui, rect: Rect, cid: ItemId, comp
     let graph_x1 = rect.max.x - GUTTER_W;
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("timeline-graph-area"), (graph_x0, graph_x1 - graph_x0)));
     let fit_pps = fit_pps(graph_x1 - graph_x0, comp);
+    let host = app.ui.timeline.host;
+    if let Some(host) = host {
+        (app.ui.timeline.start, app.ui.timeline.pps) = (host.start, Some(host.pps));
+    }
     let pps = app.ui.timeline.pps.unwrap_or(fit_pps);
-    if app.ui.timeline.pps.is_none() {
+    if host.is_some() {
+        // The host's timeline follows the playhead for both.
+    } else if app.ui.timeline.pps.is_none() {
         app.ui.timeline.start = 0.0;
     } else if app.playback.playing {
         // During playback the view pages to keep the CTI in sight (After Effects).
@@ -2307,7 +2329,7 @@ fn layout(app: &mut EffectcraftApp, ui: &egui::Ui, rect: Rect, cid: ItemId, comp
         app.ui.timeline.start = page_to_cti(app.ui.timeline.start, span, comp.duration.seconds(), app.session.time().seconds());
     }
     let scroll_to = app.ui.timeline.scroll_to.take();
-    if scroll_to == Some(crate::state::ScrollTo::Time) && app.ui.timeline.pps.is_some() {
+    if host.is_none() && scroll_to == Some(crate::state::ScrollTo::Time) && app.ui.timeline.pps.is_some() {
         let span = ((graph_x1 - graph_x0 - 6.0) as f64 / pps).max(0.0);
         app.ui.timeline.start = centered_on(span, comp.duration.seconds(), app.session.time().seconds());
     }
@@ -2315,7 +2337,7 @@ fn layout(app: &mut EffectcraftApp, ui: &egui::Ui, rect: Rect, cid: ItemId, comp
     // visible time is at most the comp duration.
     let visible_secs = ((graph_x1 - graph_x0 - 6.0).max(1.0) as f64 / pps.max(1e-6)).max(0.0);
     let max_start = (comp.duration.seconds() - visible_secs).max(0.0);
-    app.ui.timeline.start = app.ui.timeline.start.clamp(0.0, max_start);
+    app.ui.timeline.scroll_time(app.ui.timeline.start, max_start);
     let tm = TMap { x0: graph_x0 + 6.0, start: app.ui.timeline.start, pps };
     ctx.data_mut(|d| d.insert_temp(tl_map_id(), (tm.x0, tm.start, tm.pps)));
     let top = rect.min.y;
@@ -3131,7 +3153,7 @@ fn time_navigator(app: &mut EffectcraftApp, ui: &mut egui::Ui, g: &Tl) {
     app.auto.add("timeline.navigator", nav, "Time navigator");
     if nresp.dragged() {
         let d = nresp.drag_delta().x as f64 / nav.width() as f64 * comp.duration.seconds();
-        app.ui.timeline.start = (app.ui.timeline.start + d).clamp(0.0, comp.duration.seconds());
+        app.ui.timeline.scroll_time(app.ui.timeline.start + d, comp.duration.seconds());
         if app.ui.timeline.pps.is_none() {
             app.ui.timeline.pps = Some(pps);
         }
@@ -3331,7 +3353,7 @@ fn ruler_ticks(app: &mut EffectcraftApp, g: &Tl) {
     let fps_i = fr.as_f64().round().max(1.0) as i64;
     let label_frames = ruler_label_frames(fps_i, fd, pps);
     let secs_per_label = label_frames as f64 * fd;
-    let first = (tm.start / secs_per_label).floor() * secs_per_label;
+    let first = (tm.start.max(0.0) / secs_per_label).floor() * secs_per_label;
     let mut s = first;
     let pr = p.with_clip_rect(Rect::from_min_max(pos2(graph_x0, ruler.min.y), pos2(bin.min.x, ruler.max.y)));
     while s <= tm.t(graph_x1) + secs_per_label {
@@ -3382,7 +3404,7 @@ fn ruler_scrub(app: &mut EffectcraftApp, ui: &mut egui::Ui, g: &Tl) {
                 let span = f64::from(graph_x1 - tm.x0) / pps;
                 let cur = app.ui.timeline.start;
                 let hi = (comp.duration.seconds() - span).max(0.0).max(cur);
-                app.ui.timeline.start = (cur + f64::from(speed) * dt / pps).clamp(0.0, hi);
+                app.ui.timeline.scroll_time(cur + f64::from(speed) * dt / pps, hi);
                 tm.start = app.ui.timeline.start;
                 ui.ctx().request_repaint();
             }
@@ -3821,7 +3843,7 @@ fn wheel_zoom_scroll(app: &mut EffectcraftApp, ui: &mut egui::Ui, g: &Tl) {
             if !alt && ui.rect_contains_pointer(plot) {
                 super::graph::wheel_nav(app, ui, plot);
                 if dx.abs() > 0.0 && app.ui.timeline.pps.is_some() {
-                    app.ui.timeline.start = (app.ui.timeline.start - dx as f64 / pps).max(0.0);
+                    app.ui.timeline.scroll_time(app.ui.timeline.start - dx as f64 / pps, f64::MAX);
                 }
                 return;
             }
@@ -3847,7 +3869,7 @@ fn wheel_zoom_scroll(app: &mut EffectcraftApp, ui: &mut egui::Ui, g: &Tl) {
                 app.ui.timeline.scroll_y = (app.ui.timeline.scroll_y - dy).clamp(0.0, max_scroll);
             }
             if dx.abs() > 0.0 && app.ui.timeline.pps.is_some() && !over_outline {
-                app.ui.timeline.start = (app.ui.timeline.start - dx as f64 / pps).max(0.0);
+                app.ui.timeline.scroll_time(app.ui.timeline.start - dx as f64 / pps, f64::MAX);
             }
         }
     }
@@ -6156,7 +6178,8 @@ fn footer_bar(app: &mut EffectcraftApp, ui: &mut egui::Ui, g: &Rw) -> Rect {
         // In a panel too narrow for the thumb to travel it is left out; the ruler's navigator and
         // the wheel still pan.
         let track = Rect::from_min_max(pos2(tm.x0, bar_y0), pos2(graph_x1, bar_y1));
-        if track.width() >= MIN_TIME_BAR_W {
+        // A host's timeline has its own.
+        if track.width() >= MIN_TIME_BAR_W && app.ui.timeline.host.is_none() {
             let visible_secs = f64::from((graph_x1 - tm.x0).max(1.0)) / tm.pps.max(1e-6);
             let (offset, max) = hscroll_range(tm.start, visible_secs, comp.duration.seconds(), tm.pps);
             // With nothing to scroll the thumb fills the track, as in a browser.
@@ -6316,7 +6339,7 @@ fn hand_tool_pan(app: &mut EffectcraftApp, ui: &mut egui::Ui, g: &Rw) {
         if app.ui.timeline.pps.is_some() {
             let start = app.ui.timeline.start;
             let last = (comp.duration.seconds() - (tm.t(graph_x1) - tm.start)).max(start).max(0.0);
-            app.ui.timeline.start = (start - delta.x as f64 / pps).clamp(0.0, last);
+            app.ui.timeline.scroll_time(start - delta.x as f64 / pps, last);
         }
     }
 }
