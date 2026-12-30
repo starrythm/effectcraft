@@ -102,6 +102,8 @@ impl EffectcraftApp {
         self.fonts_ready = true;
         self.embedded = true;
         self.tokens = Tokens::from_prefs(&self.session.prefs, self.ui.theme);
+        // A clip has few layers: rows as easy to hit as a track.
+        self.tokens.row_h = 28.0;
         self.auto.begin_frame();
         self.ui.timeline.scope_links(self.session.script_ui.project_epoch);
         panels::effect_controls::scope_lock(self);
